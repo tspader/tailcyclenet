@@ -24,8 +24,8 @@ patch is on the module INSTANCE (`forward` attribute, `Module.compile`), so para
 `state_dict` keys are unchanged and a checkpoint loads either way; inference never calls this and
 keeps its own `set_scene_speed` levers. bf16 is used only on a CUDA GPU with NATIVE bf16
 (compute capability 8.0+; torch's default check also accepts emulated bf16, which is slower than
-fp32) and compile only on CUDA with compute capability 7.0+ (triton's floor); otherwise those parts
-are skipped by name with the reason recorded, and training runs fp32 / eager.
+fp32) and compile only on CUDA with compute capability 7.0+ (triton's floor) and triton installed
+(it has no Windows wheels); otherwise those parts are skipped by name, reason recorded: fp32 / eager.
 
 With the compile cache reset at the staged unfreeze (`reset_compiled`), these defaults match
 fp32 at 60k on cylinder and climbing_wall and run about 1.4-1.5x faster end-to-end. To opt out,
@@ -37,6 +37,7 @@ Parts: `encoder` = the V-JEPA ViT; `decoder` = E1/E2 attention + MLP blocks (hea
 from __future__ import annotations
 
 import functools
+import importlib.util
 
 import torch
 from torch.utils.checkpoint import checkpoint
@@ -183,6 +184,11 @@ def _capability(device_type: str):
     return torch.cuda.get_device_capability()
 
 
+def _has_triton() -> bool:
+    """Whether triton, which generates the compiled CUDA kernels, is installed."""
+    return importlib.util.find_spec('triton') is not None
+
+
 def _auto_checkpointing(device_type: str) -> bool:
     """`"auto"`: checkpoint on a GPU with under `AUTO_CKPT_MIN_GB` of total memory."""
     if _capability(device_type) is None:
@@ -228,6 +234,9 @@ def apply_training_speedups(model, train_cfg: dict, device_type: str) -> dict:
     if comp and not (cap and cap >= (7, 0)):
         info['compile_skipped'] = (f'no torch.compile on {device_type}'
                                    + (f' (capability {cap[0]}.{cap[1]})' if cap else ''))
+        comp = set()
+    if comp and not _has_triton():
+        info['compile_skipped'] = 'triton is not installed (it has no Windows wheels)'
         comp = set()
     if ac:
         torch.backends.cuda.enable_cudnn_sdp(False)

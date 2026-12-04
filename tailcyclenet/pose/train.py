@@ -7,7 +7,6 @@ module's `main()` unchanged.
 from __future__ import annotations
 
 import argparse
-import ctypes
 import gc
 import json
 import math
@@ -21,6 +20,7 @@ import numpy as np
 import torch
 
 from .. import distributed as dist_utils
+from .. import memory
 from ..checkpoints import save_checkpoint, save_run_meta
 from ..config import BASE_CONFIG, check_image_size, load_config
 from ..loader.config import loader_config_from
@@ -447,7 +447,7 @@ class StepLoop:
         fabric, world = self.fabric, self.world
         self.model.train()
         self.opt.train()
-        ctypes.CDLL('libc.so.6').malloc_trim(0)
+        memory.trim()
         while self.step < self.local_iters:
             for batch in timed(self.loader, self.waited):
                 if self.step >= self.local_iters:

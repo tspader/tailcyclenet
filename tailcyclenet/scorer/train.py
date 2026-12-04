@@ -125,6 +125,8 @@ def scorer_worker_init(worker_id: int, *, cv_threads: int = 2):
     limited to one thread because each worker already has its own decode/transform work.  OpenCV
     remains parallel at two threads by default (rather than being forced to one); callers can set
     ``worker_cv_threads=0`` to leave OpenCV's own default untouched or choose another small value.
+    imgaug's hue LUT cache is built here: a forked worker inherits the parent's, but a `spawn`ed one
+    (the only start method on Windows) unpickles the augmenters without re-running `__init__`.
     """
     seed_worker(worker_id)
     torch.set_num_threads(1)
@@ -134,6 +136,11 @@ def scorer_worker_init(worker_id: int, *, cv_threads: int = 2):
     if cv_threads:
         import cv2
         cv2.setNumThreads(cv_threads)
+    try:
+        import imgaug.augmenters as iaa
+    except ImportError:
+        return
+    iaa.AddToHue()
 
 
 def _loaders(train_ds, val_ds, config: dict, seed: int, *, world: int = 1,

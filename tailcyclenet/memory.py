@@ -3,6 +3,9 @@
 The budget is the smallest of the cgroup limit (walked up EVERY ancestor), LSF's limits,
 `MemAvailable` and `MemTotal` -- never `SC_PHYS_PAGES`, which is the MACHINE's memory. This
 module must not decode, stat, or open any data path; it reads /proc, /sys and the environment.
+Windows has none of the three files: the two meminfo figures come from `GlobalMemoryStatusEx` and
+the process's resident set from `GetProcessMemoryInfo`; there is no cgroup term and `trim` is a
+no-op.
 
 Everything the budget controls must be OUTPUT-NEUTRAL: the budget depends on machine state, so
 only wall clock -- never a predicted number -- may move with it.
@@ -10,6 +13,7 @@ only wall clock -- never a predicted number -- may move with it.
 from __future__ import annotations
 
 import os
+import sys
 import warnings
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -70,8 +74,39 @@ class Budget:
                 f'({self.available_gb:.1f} GB free, {self.source})')
 
 
+def _win_meminfo() -> dict[str, float]:
+    """`MemTotal` and `MemAvailable` in bytes from `GlobalMemoryStatusEx`; empty if the call fails.
+
+    `ullAvailPhys` counts the standby list, so it is the same "reclaimable cache included" figure
+    `MemAvailable` is.
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    class MEMORYSTATUSEX(ctypes.Structure):
+        _fields_ = [('dwLength', wintypes.DWORD), ('dwMemoryLoad', wintypes.DWORD),
+                    ('ullTotalPhys', ctypes.c_ulonglong), ('ullAvailPhys', ctypes.c_ulonglong),
+                    ('ullTotalPageFile', ctypes.c_ulonglong),
+                    ('ullAvailPageFile', ctypes.c_ulonglong),
+                    ('ullTotalVirtual', ctypes.c_ulonglong),
+                    ('ullAvailVirtual', ctypes.c_ulonglong),
+                    ('ullAvailExtendedVirtual', ctypes.c_ulonglong)]
+
+    status = MEMORYSTATUSEX()
+    status.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
+    try:
+        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            return {}
+    except (OSError, AttributeError):
+        return {}
+    return {'MemTotal': float(status.ullTotalPhys), 'MemAvailable': float(status.ullAvailPhys)}
+
+
 def _meminfo() -> dict[str, float]:
-    """`/proc/meminfo` in bytes. Empty on a host that does not have it (macOS, some containers)."""
+    """`/proc/meminfo` in bytes. Empty on a host that does not have it (macOS, some containers).
+    On Windows, the two keys `host_budget` reads, from `_win_meminfo`."""
+    if sys.platform == 'win32':
+        return _win_meminfo()
     out: dict[str, float] = {}
     try:
         text = Path('/proc/meminfo').read_text()
@@ -309,7 +344,10 @@ def _proc_status_gb(key: str) -> float:
 
     Inputs: key -- the field name to read, e.g. 'VmRSS'.
     Outputs: float GB, or NaN if /proc is unavailable or the field is absent.
+    On Windows the two fields are the working set and its peak (`_win_working_set_gb`).
     """
+    if sys.platform == 'win32':
+        return _win_working_set_gb(key)
     try:
         with open('/proc/self/status') as f:
             for line in f:
@@ -318,6 +356,47 @@ def _proc_status_gb(key: str) -> float:
     except OSError:
         pass
     return float('nan')
+
+
+_WIN_STATUS_FIELDS = {'VmRSS': 'WorkingSetSize', 'VmHWM': 'PeakWorkingSetSize'}
+
+
+def _win_working_set_gb(key: str) -> float:
+    """`_proc_status_gb` on Windows: `GetProcessMemoryInfo` for this process.
+
+    Inputs: key -- 'VmRSS' (the working set) or 'VmHWM' (its peak).
+    Outputs: float GB, or NaN for any other key or if the call fails.
+    The prototypes are declared because a HANDLE is pointer-sized and ctypes' default `int`
+    would truncate it.
+    """
+    field = _WIN_STATUS_FIELDS.get(key)
+    if field is None:
+        return float('nan')
+    import ctypes
+    from ctypes import wintypes
+
+    class PROCESS_MEMORY_COUNTERS(ctypes.Structure):
+        _fields_ = [('cb', wintypes.DWORD), ('PageFaultCount', wintypes.DWORD),
+                    ('PeakWorkingSetSize', ctypes.c_size_t), ('WorkingSetSize', ctypes.c_size_t),
+                    ('QuotaPeakPagedPoolUsage', ctypes.c_size_t),
+                    ('QuotaPagedPoolUsage', ctypes.c_size_t),
+                    ('QuotaPeakNonPagedPoolUsage', ctypes.c_size_t),
+                    ('QuotaNonPagedPoolUsage', ctypes.c_size_t),
+                    ('PagefileUsage', ctypes.c_size_t), ('PeakPagefileUsage', ctypes.c_size_t)]
+
+    counters = PROCESS_MEMORY_COUNTERS()
+    counters.cb = ctypes.sizeof(PROCESS_MEMORY_COUNTERS)
+    try:
+        kernel32 = ctypes.windll.kernel32
+        kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+        kernel32.K32GetProcessMemoryInfo.argtypes = [
+            wintypes.HANDLE, ctypes.POINTER(PROCESS_MEMORY_COUNTERS), wintypes.DWORD]
+        if not kernel32.K32GetProcessMemoryInfo(
+                kernel32.GetCurrentProcess(), ctypes.byref(counters), counters.cb):
+            return float('nan')
+    except (OSError, AttributeError):
+        return float('nan')
+    return float(getattr(counters, field)) / GB
 
 
 _peak_warned = False

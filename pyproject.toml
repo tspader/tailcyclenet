@@ -56,9 +56,10 @@ packages = [
 channels = ["conda-forge"]
 platforms = [
     { name = "linux-64-glibc-2-34", platform = "linux-64", glibc = "2.34" },
+    "win-64",
 ]
 
-[tool.pixi.activation.env]
+[tool.pixi.target.linux-64.activation.env]
 # The env ships libstdc++.so.6.0.35, the host may ship 6.0.29 with no CXXABI_1.3.15 -- without
 # this the system copy wins the loader search and `import scipy.optimize` dies inside _highspy.
 LD_LIBRARY_PATH = "$PIXI_PROJECT_ROOT/.pixi/envs/default/lib:$LD_LIBRARY_PATH"
@@ -114,14 +115,8 @@ dev = { features = ["dev"], solve-group = "default" }
 
 [tool.pixi.dependencies]
 python = "3.11.*"
-cuda-toolkit = "12.8.*"
-numpy = "*"
-scipy = "<1.17"
 setuptools = "<81"
 pip = "*"
-pyarrow = "*"
-polars = "*"
-matplotlib = "*"
 pytest = "*"
 # noarch, pure python, needs only pytest + execnet, so it cannot collide with the exact pins
 # below; it parallelises the 29 model builds that dominate the suite.
@@ -133,12 +128,38 @@ pytest-timeout = "*"
 # noarch and pure python, like xdist and timeout above, so it cannot collide with the exact pins
 # the note below is about.
 ruff = "*"
+
+# The compiled stack: conda-forge on Linux, the same packages as wheels on Windows (below).
+[tool.pixi.target.linux-64.dependencies]
+cuda-toolkit = "12.8.*"
+numpy = "*"
+scipy = "<1.17"
+pyarrow = "*"
+polars = "*"
+matplotlib = "*"
 av = ">=18.0.0,<19"
 # Deliberately NOT listed: toml, opencv, pillow, wandb, schedulefree. tracktail pins them
 # EXACTLY and pixi.lock pins tracktail, so the versions are already determined in pixi.lock; re-declaring
 # duplicates a pin that conflicts the moment tracktail moves, or asks for `*` and conflicts
 # immediately. If tracktail ever drops one, add it here at tracktail's own version. Video decoding
 # is provided directly by PyAV above.
+
+# torch's Windows wheels ship DLLs under their plain names (torch/lib/libiomp5md.dll,
+# torchvision/jpeg8.dll) and conda-forge's numpy (MKL) and pillow load their own copies of the
+# same names: two OpenMP runtimes abort the process (OMP Error #15) and `import torchvision` dies
+# loading PIL._imaging. Wheels carry their libraries under mangled names, so on Windows the
+# compiled stack comes from PyPI and conda supplies only the interpreter and tools.
+[tool.pixi.target.win-64.pypi-dependencies]
+numpy = "*"
+scipy = "<1.17"
+pyarrow = "*"
+polars = "*"
+matplotlib = "*"
+av = ">=18.0.0,<19"
+
+# The video tests build their fixtures with the ffmpeg CLI, which conda's `av` brings on Linux.
+[tool.pixi.target.win-64.dependencies]
+ffmpeg = "*"
 
 [tool.pixi.tasks]
 # `-n 8`: ~20 s without the slow marker; more workers do not help, since each one re-pays the

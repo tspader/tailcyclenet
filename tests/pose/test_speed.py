@@ -92,12 +92,14 @@ def test_checkpointing_auto_and_switch(monkeypatch):
 
 
 def test_auto_rule_and_native_bf16(monkeypatch):
-    """`"auto"` checkpoints under AUTO_CKPT_MIN_GB; bf16 needs capability 8.0+, compile 7.0+."""
+    """`"auto"` checkpoints under AUTO_CKPT_MIN_GB; bf16 needs capability 8.0+, compile 7.0+ and
+    triton."""
     from tailcyclenet.pose import speed as S
 
     class Props:
         total_memory = 24 * 2 ** 30
     monkeypatch.setattr(S, '_capability', lambda d: (7, 5))
+    monkeypatch.setattr(S, '_has_triton', lambda: True)
     monkeypatch.setattr(torch.cuda, 'current_device', lambda: 0)
     monkeypatch.setattr(torch.cuda, 'get_device_properties', lambda i: Props)
     assert S._auto_checkpointing('cuda') is True
@@ -113,6 +115,10 @@ def test_auto_rule_and_native_bf16(monkeypatch):
     monkeypatch.setattr(S, '_capability', lambda d: (6, 1))
     info = apply_training_speedups(moe, {}, 'cuda')
     assert info['compile'] == [] and 'capability 6.1' in info['compile_skipped']
+    monkeypatch.setattr(S, '_capability', lambda d: (7, 5))
+    monkeypatch.setattr(S, '_has_triton', lambda: False)
+    info = apply_training_speedups(moe, {}, 'cuda')
+    assert info['compile'] == [] and 'triton' in info['compile_skipped']
 
 
 def test_oom_retry_turns_checkpointing_on_once():
@@ -155,6 +161,7 @@ def test_default_speed_config_is_bf16_and_compiled_encoder(monkeypatch):
     assert DEFAULTS['compile'] == ['encoder']
     assert DEFAULTS['encoder_activation_checkpointing'] == 'auto'
     monkeypatch.setattr(S, '_capability', lambda _: (8, 9))
+    monkeypatch.setattr(S, '_has_triton', lambda: True)
     monkeypatch.setattr(S, '_auto_checkpointing', lambda _: False)
     monkeypatch.setattr(torch.cuda, 'is_bf16_supported', lambda **_: True)
     monkeypatch.setattr(S, '_wrap_autocast', lambda m: None)
