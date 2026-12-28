@@ -11,7 +11,7 @@ import pytest
 
 from tailcyclenet import format as fmt
 from tailcyclenet.infer import adopt
-from tests.helpers import KPTS_3D, _rig, _write_video
+from tests.helpers import KPTS_3D, _rig, _write_video, needs_symlinks
 
 
 def _calib(tmp_path, names, wh=(64, 48), calibrated=True, moving=False):
@@ -393,6 +393,7 @@ def test_a_camera_block_with_no_size_is_filled_from_the_pixels(tmp_path, capsys)
     assert "carried no `size`" in capsys.readouterr().out
 
 
+@needs_symlinks
 def test_the_in_memory_session_matches_the_written_one(tmp_path):
     """The acceptance test `validate_session` cannot run on a `VideoSession`: the in-memory session,
     dumped with symlinked pixels, validates and agrees field by field."""

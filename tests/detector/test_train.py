@@ -52,7 +52,7 @@ def test_train_detector_end_to_end_wires_every_lever(tmp_path, dense_root, monke
     out = tmp_path / 'run'
     cfg = _write_config(tmp_path, f"""
 [data]
-path = "{dense_root}"
+path = "{dense_root.as_posix()}"
 boxes = "keypoints"
 min_crop_dim = 16
 input_wh = [48, 48]
@@ -66,7 +66,7 @@ tile_wh = []
 yolox = "hybrid"
 p2 = true
 [training]
-out = "{out}"
+out = "{out.as_posix()}"
 iters = 2
 batch_size = 2
 lr = 1e-3
@@ -125,7 +125,7 @@ def test_train_detector_small_index_and_best_line(tmp_path, monkeypatch, capsys)
     cfg = tmp_path / 'config.toml'
     cfg.write_text(f"""
 [data]
-path = "{root}"
+path = "{root.as_posix()}"
 boxes = "keypoints"
 min_crop_dim = 16
 input_wh = [32, 32]
@@ -139,7 +139,7 @@ background_prob = 0.0
 yolox = "hybrid"
 pretrained = ""
 [training]
-out = "{out}"
+out = "{out.as_posix()}"
 iters = 2
 batch_size = 6
 num_workers = 0
@@ -177,7 +177,7 @@ def test_checkpoint_holds_the_weights_that_were_scored(tmp_path, dense_root, mon
     cfg = tmp_path / 'config.toml'
     cfg.write_text(f"""
 [data]
-path = "{dense_root}"
+path = "{dense_root.as_posix()}"
 boxes = "keypoints"
 min_crop_dim = 16
 input_wh = [32, 32]
@@ -186,7 +186,7 @@ val_frames_per_group = 4
 [model]
 yolox = "hybrid"
 [training]
-out = "{out}"
+out = "{out.as_posix()}"
 iters = 2
 batch_size = 2
 num_workers = 0
@@ -216,7 +216,7 @@ def _config(tmp_path, root, out):
     path = tmp_path / 'config-box.toml'
     path.write_text(f'''
 [data]
-path = "{root}"
+path = "{root.as_posix()}"
 boxes = "keypoints"
 boxes_by_dataset = {{ ratlike = "instances" }}
 balance_datasets = true
@@ -231,7 +231,7 @@ background_prob = 0.0
 yolox = "hybrid"
 pretrained = ""
 [training]
-out = "{out}"
+out = "{out.as_posix()}"
 iters = 1
 batch_size = 2
 num_workers = 0

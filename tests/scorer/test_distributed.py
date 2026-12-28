@@ -18,6 +18,26 @@ class _D(torch.utils.data.Dataset):
     def __getitem__(self, index): return index
 
 
+class _HueLut(torch.utils.data.Dataset):
+    """Whether THIS process has imgaug's hue table, which `AddToHue.__init__` builds."""
+    def __len__(self): return 1
+
+    def __getitem__(self, index):
+        import imgaug.augmenters as iaa
+        return iaa.AddToHueAndSaturation._LUT_CACHE is not None
+
+
+def test_a_spawned_scorer_worker_builds_the_hue_table():
+    """A spawned worker unpickles the augmenters without `__init__`, so hue augmentation died on a
+    None table wherever workers do not fork (Windows)."""
+    def seen(init):
+        return next(iter(torch.utils.data.DataLoader(
+            _HueLut(), batch_size=None, num_workers=1, worker_init_fn=init,
+            multiprocessing_context='spawn')))
+    assert not seen(None)
+    assert seen(scorer_train.scorer_worker_init)
+
+
 def test_scorer_loaders_are_rank_seeded_with_separate_val_workers():
     cfg = {'data': {'num_workers': 0}}
     a, _ = scorer_train._loaders(_D(), None, cfg, 23, world=2, rank=0, num_samples=5)

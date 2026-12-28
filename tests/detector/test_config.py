@@ -192,8 +192,8 @@ def test_convnext_config_refuses_an_input_side_not_divisible_by_32(tmp_path):
     for key in ('input_wh', 'tile_wh'):
         for side, yolox, ok in ((120, 'convnext-t', False), (128, 'convnext-t', True),
                                 (120, 'hybrid', True)):
-            cfg.write_text(f'[data]\npath = "{tmp_path}"\n{key} = [{side}, 96]\n'
-                           + body.format(y=yolox, o=tmp_path))
+            cfg.write_text(f'[data]\npath = "{tmp_path.as_posix()}"\n{key} = [{side}, 96]\n'
+                           + body.format(y=yolox, o=tmp_path.as_posix()))
             if ok:
                 assert load_detector_config(cfg)['data'][key] == [side, 96]
             else:

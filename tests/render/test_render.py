@@ -1,6 +1,7 @@
 """`scripts/render.py` end to end: a prediction SESSION directory in, an mp4 out; npz refused."""
 from __future__ import annotations
 
+import shutil
 from fractions import Fraction
 from pathlib import Path
 
@@ -179,7 +180,7 @@ def test_videos_and_directory_sessions_render_the_identical_pixels(tmp_path):
                       rig=rig, groups={'g': fmt.Group('g', T, fps=20.0)}, labels={'g': lab},
                       provenance={'source': 'synthetic'})
     (dir_sess_path / 'groups' / 'g').mkdir(parents=True, exist_ok=True)
-    fmt.link(dir_sess_path / 'groups' / 'g' / 'cam0.mp4', src)
+    shutil.copyfile(src, dir_sess_path / 'groups' / 'g' / 'cam0.mp4')
     dir_sess = fmt.Session.load(dir_sess_path)
 
     cal = tmp_path / 'calib.toml'

@@ -1,7 +1,9 @@
 """`scripts/dataset_tools/check_status.py`'s structural symlink-farm detection."""
 from scripts.dataset_tools import check_status as m
+from tests.helpers import needs_symlinks
 
 
+@needs_symlinks
 def test_a_root_is_a_symlink_farm_only_if_every_split_is(tmp_path):
     """The decision used to be taken on the FIRST split with sessions: a symlinked `train/` hid
     a real `test/` from the audit."""

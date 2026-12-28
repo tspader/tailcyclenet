@@ -2,9 +2,11 @@
 
 Plain functions and constants only; pytest fixtures live in the `conftest.py` files.
 """
+import tempfile
 from pathlib import Path
 
 import numpy as np
+import pytest
 import torch
 import torch.nn as nn
 from PIL import Image
@@ -16,6 +18,20 @@ from tailcyclenet.pose.model import build_model
 from tailcyclenet.scorer import build_scorer
 
 REPO = Path(__file__).resolve().parent.parent
+
+
+def _can_symlink():
+    """Whether this account may create symlinks: on Windows only an administrator or a user with
+    Developer Mode on may."""
+    with tempfile.TemporaryDirectory() as d:
+        try:
+            (Path(d) / 'link').symlink_to(d)
+        except OSError:
+            return False
+    return True
+
+
+needs_symlinks = pytest.mark.skipif(not _can_symlink(), reason='this account cannot create symlinks')
 
 
 KPTS_2D = ['nose', 'left_ear', 'right_ear', 'tail_base']

@@ -81,7 +81,8 @@ def test_random_affine_vflip_and_full_circle_rotation(tmp_path):
     np.testing.assert_allclose(M @ [50, 50, 1], [50, 50], atol=1e-5)
 
     cfg = tmp_path / 'c.toml'
-    cfg.write_text(f'[data]\npath = "{tmp_path}"\n[model]\n[training]\nout = "{tmp_path}"\n')
+    where = tmp_path.as_posix()
+    cfg.write_text(f'[data]\npath = "{where}"\n[model]\n[training]\nout = "{where}"\n')
     assert load_detector_config(cfg)['data']['rotate_deg'] == 180.0
     angles = []
     for seed in range(400):

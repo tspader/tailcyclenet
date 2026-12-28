@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from scripts.dataset_tools import combine_roots
+from tests.helpers import needs_symlinks
 
 
 @pytest.fixture(scope='module')
@@ -42,6 +43,7 @@ def test_collision_suffix_is_split_invariant(cr, tmp_path):
     assert plan['train']['only_b'] == b / 'train' / 'only_b'
 
 
+@needs_symlinks
 def test_build_is_idempotent_and_refuses_to_clobber(cr, tmp_path):
     a = _root(tmp_path, 'src-a', {'train': ['s1'], 'val': ['s2']})
     b = _root(tmp_path, 'src-b', {'train': ['s3']})

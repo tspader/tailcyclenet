@@ -1,17 +1,18 @@
 """Inference straight off raw footage (`--videos`) through the CLI."""
+import shutil
 import sys
 
 import numpy as np
 import pytest
 
 from tailcyclenet.format import Registry
-from tests.helpers import KPTS_3D, _rig, _save_run, _write_video
+from tests.helpers import KPTS_3D, _rig, _save_run, _write_video, needs_symlinks
 
 # --videos: raw footage instead of a session directory.
 
 def _videos_fixture(tmp_path, T=8, wh=(64, 48)):
     """Two calibrated cameras, videos named `cam<i>_t.mp4`, plus a hand-authored session
-    directory over THE SAME FILES. Everything a `--videos` run and its `--data` twin need."""
+    directory over copies of THE SAME FILES. Everything a `--videos` run and its `--data` twin need."""
     from tailcyclenet import format as fmt
 
     W, H = wh
@@ -28,7 +29,7 @@ def _videos_fixture(tmp_path, T=8, wh=(64, 48)):
                       labels={'t': fmt.empty_labels(0, T, len(KPTS_3D), 2, mode3d=True)})
     (sdir / 'groups' / 't').mkdir(parents=True)
     for cam, src in vids.items():
-        fmt.link(sdir / 'groups' / 't' / f'{cam}.mp4', src)
+        shutil.copyfile(src, sdir / 'groups' / 't' / f'{cam}.mp4')
     return rig, vids, sdir
 
 
@@ -158,6 +159,7 @@ def test_3d_videos_without_valid_units_refuses_before_checkpoint_load(cli, monke
     assert not (tmp_path / 'pred').exists(), 'the refusal must precede output/checkpoint work'
 
 
+@needs_symlinks
 def test_the_cli_runs_end_to_end_from_videos(cli, monkeypatch, tmp_path):
     """Through `main()` from raw videos: the prediction validates, `source_*` provenance is verbatim,
     `--dump-session` writes a valid session, and `session_from_prediction` finds the pixels."""

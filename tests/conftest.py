@@ -61,13 +61,14 @@ def _shm_manager_needs_tmp():
     `torch_shm_manager`, which makes its socket directory under a hard-coded `/tmp`. Without a
     writable `/tmp` every test that sends a tensor to a DataLoader worker then fails with
     `could not generate a random directory for manager socket`, depending on which test files
-    shared the process. The setter is wrapped so a later import cannot switch it back.
+    shared the process. The setter is wrapped so a later import cannot switch it back. Windows has
+    neither `/tmp` nor the `file_descriptor` strategy, and needs none of this.
     """
     import os
 
     import torch.multiprocessing as tmp
 
-    if os.access('/tmp', os.W_OK):
+    if os.access('/tmp', os.W_OK) or 'file_descriptor' not in tmp.get_all_sharing_strategies():
         yield
         return
     real = tmp.set_sharing_strategy

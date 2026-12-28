@@ -883,6 +883,34 @@ def test_rule_10_points3d_refuses_status_projected(tmp_path):
     assert errs and 'projected' in errs[0]
 
 
+def test_a_backslash_before_an_x_is_written_as_valid_toml(tmp_path):
+    """`toml` left the backslash unescaped, so `tomllib` refused every run folder naming such a path."""
+    import tomllib
+
+    from tailcyclenet.toml_io import write_toml
+
+    doc = {'path': 'D:\\data\\xenopus', 'roots': ['C:\\Users\\xavier', 'a "b" \'c\'\t\n'],
+           'run': {'n': 3, 'lr': 1e-4, 'on': True, 'none': []}}
+    write_toml(tmp_path / 'a.toml', doc)
+    with open(tmp_path / 'a.toml', 'rb') as f:
+        assert tomllib.load(f) == doc
+
+
+def test_non_ascii_names_survive_a_write_whatever_the_locale(tmp_path):
+    """TOML is read back as UTF-8, so it is written as UTF-8: the locale encoding (cp1252 on
+    Windows) mangled or refused these names."""
+    import tomllib
+
+    from tailcyclenet.checkpoints import save_run_meta
+
+    names = ('museau_\u00e9', '\u9f3b')
+    reg = fmt.Registry(names=names, datasets=(('souris_\u00e9', (0, 1)),))
+    save_run_meta(tmp_path, {'data': {'path': 'donn\u00e9es/\u9f3b'}}, reg)
+    assert fmt.Registry.load(tmp_path / 'keypoint_registry.toml') == reg
+    with open(tmp_path / 'config.toml', 'rb') as f:
+        assert tomllib.load(f)['data']['path'] == 'donn\u00e9es/\u9f3b'
+
+
 def test_nominal_rig_is_one_static_uncalibrated_camera_at_no_offset():
     """The 2D converters' shared rig: one `nominal_camera`, no offset, not moving, not calibrated."""
     rig = fmt.nominal_rig('A', (64, 48))

@@ -394,7 +394,8 @@ def test_identity_events_reach_the_written_session(cli, monkeypatch, tmp_path):
     monkeypatch.setattr(sys, 'argv', [
         'infer.py', '--data', str(sdir), '--out', str(out),
         '--run', str(run), '--detector', str(det), '--device', 'cpu',
-        '--split', 'test', '--overlap', '2', '--max-animals', '2', '--anchor', 'none'])
+        '--split', 'test', '--overlap', '2', '--max-animals', '2', '--anchor', 'none',
+        '--body-length', '50'])
     cli.main()
 
     path = out / 'identity_events.pq'
@@ -406,6 +407,24 @@ def test_identity_events_reach_the_written_session(cli, monkeypatch, tmp_path):
     assert all(f >= 0 for f in t['frame']) and all(s >= 0 for s in t['slot'])
     for d in t['detail']:
         json.loads(d)
+
+
+def test_a_3d_run_without_a_body_length_measures_one_first(cli, monkeypatch, tmp_path):
+    """The label-free first pass, through `cli.main()`. Which source it settles on depends on what a
+    random-weight model predicts, so only a finished run that names one is asserted."""
+    import tomllib
+
+    sdir, run = _cli_setup(tmp_path, 'mv', name='ds', T=8)
+    out = tmp_path / 'pred'
+    monkeypatch.setattr(sys, 'argv', [
+        'infer.py', '--data', str(sdir), '--out', str(out),
+        '--run', str(run), '--detector', str(_detector_ckpt(tmp_path, 'ds')), '--device', 'cpu',
+        '--split', 'test', '--overlap', '2', '--max-animals', '2', '--anchor', 'none'])
+    cli.main()
+    with open(out / 'session.toml', 'rb') as f:
+        doc = tomllib.load(f)
+    assert doc['complete'] is True
+    assert doc['provenance']['body_size_source'].startswith(('first pass', 'provisional'))
 
 
 def test_identity_events_are_absent_not_fatal_on_a_2d_run(cli, monkeypatch, tmp_path):

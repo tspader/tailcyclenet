@@ -500,3 +500,41 @@ def test_cgroup_v1_limit_is_read_from_the_memory_hierarchy(tmp_path):
     (v2 / 's.scope' / 'memory.max').write_text('max')
     (v2 / 's.scope' / 'memory.current').write_text('7')
     assert memory._cgroup(proc, tmp_path / 'sys') == (float(4 << 30), 7.0)
+
+
+def test_on_windows_the_budget_and_the_resident_set_come_from_psutil(monkeypatch):
+    """Windows has no /proc: the budget must follow the machine's own figures, not the 8 GB floor."""
+    import sys
+    from types import SimpleNamespace as NS
+
+    ram = NS(total=64 * memory.GB, available=40 * memory.GB)
+    held = NS(rss=2 * memory.GB, peak_wset=3 * memory.GB)
+    monkeypatch.setitem(sys.modules, 'psutil', NS(virtual_memory=lambda: ram,
+                                                  Process=lambda: NS(memory_info=lambda: held)))
+    monkeypatch.setattr(sys, 'platform', 'win32')
+    monkeypatch.setattr(memory, '_cgroup', lambda: (None, 0.0))
+    for name in (memory.ENV_MAX_RAM, 'LSB_CG_MEMLIMIT', 'LSB_MEMLIMIT'):
+        monkeypatch.delenv(name, raising=False)
+    b = memory.host_budget()
+    assert (b.limit_gb, b.available_gb) == (64.0, 40.0)
+    assert b.budget_gb == pytest.approx(memory.DEFAULT_FRACTION * 40.0)
+    assert (memory.rss_gb(), memory.peak_gb()) == (2.0, 3.0)
+
+
+def test_windows_starts_only_the_loader_workers_that_fit(monkeypatch, capsys):
+    """A spawned worker that finds no memory leaves the parent waiting forever, so the default count
+    is lowered, by name; elsewhere workers fork and the count is left alone."""
+    import sys
+
+    def fit(want, free_gb):
+        monkeypatch.setattr(memory, '_meminfo', lambda: {'MemAvailable': free_gb * memory.GB})
+        return memory.loader_workers(want)
+
+    monkeypatch.setattr(sys, 'platform', 'linux')
+    assert fit(8, 4) == 8
+    monkeypatch.setattr(sys, 'platform', 'win32')
+    assert fit(8, 100) == 8 and fit(0, 4) == 0
+    assert capsys.readouterr().out == ''
+    assert fit(8, 26) == 4
+    assert '4 worker(s) instead of 8' in capsys.readouterr().out
+    assert fit(8, 4) == 1

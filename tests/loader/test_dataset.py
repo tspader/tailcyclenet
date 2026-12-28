@@ -3,6 +3,7 @@
 The crop rule is shared between the pose model and the detector -- the detector is trained to
 reproduce the pose crop -- and `test_crop_rule_is_int32_exact` is what licenses that.
 """
+import multiprocessing
 import warnings
 from collections import Counter
 from dataclasses import replace
@@ -492,9 +493,10 @@ def test_workers_do_not_share_a_random_stream(tiny_root):
                        per_image_aug_prob=0.0, grayscale_prob=0.0,
                        crop_jitter=0.0, prompt_dropout=0.0)
     ds = PoseDataset(tiny_root / 'mouselike', 'train', cfg)
+    ctx = 'forkserver' if 'forkserver' in multiprocessing.get_all_start_methods() else 'spawn'
     loader = torch.utils.data.DataLoader(
         ds, batch_size=1, num_workers=2, collate_fn=pose_collate,
-        sampler=[0, 0, 0, 0], worker_init_fn=worker_init, multiprocessing_context='forkserver')
+        sampler=[0, 0, 0, 0], worker_init_fn=worker_init, multiprocessing_context=ctx)
     got = [(float(b.cgroup[0]['ext'].sum()), b.views[0].float().mean().item())
            for b in loader]
     # items 0 and 1 land on different workers; equality would mean one shared stream
@@ -901,10 +903,16 @@ def test_reader_cache_size(monkeypatch):
     assert reader_cache_size(16, (3208, 2200), 64, ram_gb=1) == 1
 
 
-def test_the_advertised_ram_actually_buys_every_reader():
-    """The `--max-ram` the warning advertises buys a reader per camera, and is not padded."""
+def test_the_advertised_ram_actually_buys_every_reader(monkeypatch):
+    """The `--max-ram` the warning advertises buys a reader per camera, and is not padded. On a
+    512 GB host: a stated budget is clamped to the machine's memory."""
     from tailcyclenet import memory
     from tailcyclenet.data.reader_cache import reader_cache_ram_gb, reader_cache_size
+
+    monkeypatch.setattr(memory, '_meminfo', lambda: dict.fromkeys(
+        ('MemTotal', 'MemAvailable'), 512 * memory.GB))
+    monkeypatch.setattr(memory, '_cgroup', lambda: (None, 0.0))
+    monkeypatch.setattr(memory, '_lsf_limit', lambda: None)
 
     n_cams, wh = 16, (3208, 2200)                                     # johnson
     need = reader_cache_ram_gb(n_cams, wh)

@@ -270,6 +270,26 @@ def test_launch_refusals(over, match):
         runtime.launch(_args(**over))
 
 
+def test_several_gpus_are_refused_on_windows_and_one_is_not(monkeypatch):
+    """PyTorch ships no NCCL for Windows; the default `--devices -1` on a two-GPU box must name the
+    way out rather than die inside `init_process_group`."""
+    import lightning.fabric as lf
+
+    def spy(self, *a, **k):
+        raise SystemExit('stop-before-fabric-launch')
+
+    monkeypatch.setattr(lf.Fabric, '__init__', spy)
+    monkeypatch.setattr('torch.cuda.device_count', lambda: 2)
+    monkeypatch.setattr('torch.cuda.is_available', lambda: True)
+    monkeypatch.setattr(runtime.sys, 'platform', 'win32')
+    for devices in (-1, 2):
+        with pytest.raises(SystemExit, match='--devices 1'):
+            runtime.launch(_args(devices=devices))
+    for over in (dict(devices=1), dict(devices=2, device='cpu')):
+        with pytest.raises(SystemExit, match='stop-before-fabric-launch'):
+            runtime.launch(_args(**over))
+
+
 LAUNCH_CASES = [   # (visible gpus, cuda available, args, the Fabric kwargs they must resolve to)
     (1, True, dict(devices=-1), dict(devices=[0], strategy='auto', accelerator='gpu')),
     (4, True, dict(devices=-1), dict(devices=4, strategy='ddp_find_unused_parameters_true')),
@@ -295,6 +315,7 @@ def test_launch_resolves_devices_before_choosing_the_strategy(monkeypatch):
         raise SystemExit('stop-before-fabric-launch')
 
     monkeypatch.setattr(lf.Fabric, '__init__', spy)
+    monkeypatch.setattr(runtime.sys, 'platform', 'linux')    # Windows refuses several gpus
     for n_gpus, cuda, over, want in LAUNCH_CASES:
         seen.clear()
         monkeypatch.setattr('torch.cuda.device_count', lambda: n_gpus)
