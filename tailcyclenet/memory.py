@@ -3,6 +3,8 @@
 The budget is the smallest of the cgroup limit (walked up EVERY ancestor), LSF's limits,
 `MemAvailable` and `MemTotal` -- never `SC_PHYS_PAGES`, which is the MACHINE's memory. This
 module must not decode, stat, or open any data path; it reads /proc, /sys and the environment.
+On Windows the two meminfo figures and the process's resident set come from psutil; there is no
+cgroup term and `trim` is a no-op.
 
 Everything the budget controls must be OUTPUT-NEUTRAL: the budget depends on machine state, so
 only wall clock -- never a predicted number -- may move with it.
@@ -10,6 +12,7 @@ only wall clock -- never a predicted number -- may move with it.
 from __future__ import annotations
 
 import os
+import sys
 import warnings
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -30,6 +33,11 @@ FRACTION_DETECT = 0.10
 FRACTION_STORE = 0.55
 
 ENV_MAX_RAM = 'TAILCYCLENET_MAX_RAM_GB'
+
+# What Windows sets aside for one spawned loader worker (torch's CUDA libraries; about 1 GB of it is
+# ever used), and for the process that starts them. Measured on the shipped configs, RTX A2000.
+WIN_WORKER_GB = 3.0
+WIN_MAIN_GB = 12.0
 
 # A v1 cgroup writes a huge sentinel rather than a word for "unlimited".
 _V1_UNLIMITED = 1 << 62
@@ -71,7 +79,12 @@ class Budget:
 
 
 def _meminfo() -> dict[str, float]:
-    """`/proc/meminfo` in bytes. Empty on a host that does not have it (macOS, some containers)."""
+    """`/proc/meminfo` in bytes. Empty on a host that does not have it (macOS, some containers).
+    On Windows, the two keys `host_budget` reads, from psutil."""
+    if sys.platform == 'win32':
+        import psutil
+        vm = psutil.virtual_memory()
+        return {'MemTotal': float(vm.total), 'MemAvailable': float(vm.available)}
     out: dict[str, float] = {}
     try:
         text = Path('/proc/meminfo').read_text()
@@ -295,7 +308,7 @@ def trim() -> None:
 
 
 def rss_gb() -> float:
-    """This process's CURRENT resident set, in GB. `/proc` only -- opens no data path."""
+    """This process's CURRENT resident set, in GB. Opens no data path."""
     return _proc_status_gb('VmRSS')
 
 
@@ -309,7 +322,12 @@ def _proc_status_gb(key: str) -> float:
 
     Inputs: key -- the field name to read, e.g. 'VmRSS'.
     Outputs: float GB, or NaN if /proc is unavailable or the field is absent.
+    On Windows the two fields are the working set and its peak, from psutil.
     """
+    if sys.platform == 'win32':
+        import psutil
+        info = psutil.Process().memory_info()
+        return {'VmRSS': info.rss, 'VmHWM': info.peak_wset}.get(key, float('nan')) / GB
     try:
         with open('/proc/self/status') as f:
             for line in f:
@@ -346,6 +364,23 @@ def check_peak(phase: str, budget: 'Budget | None' = None) -> float:
             'something is allocating outside the budget -- report it with the phase named here. '
             'Under a cgroup cap this is an OOM kill, not a warning.', stacklevel=2)
     return peak
+
+
+def loader_workers(want: int) -> int:
+    """`want` DataLoader workers, lowered on Windows to what free memory holds, and saying so.
+
+    A worker that cannot get its memory dies while starting, and `multiprocessing` on Windows then
+    waits forever: the parent holds the read end of the pipe it is still writing the dataset to.
+    Never below 1. Not output-neutral for the detector, whose augmentation draws are per worker.
+    """
+    free = _meminfo().get('MemAvailable')
+    if sys.platform != 'win32' or want <= 1 or free is None:
+        return want
+    fit = max(1, int((free / GB - WIN_MAIN_GB) // WIN_WORKER_GB))
+    if fit < want:
+        print(f'loader: {fit} worker(s) instead of {want}: {free / GB:.0f} GB of memory is free and '
+              f'Windows sets aside about {WIN_WORKER_GB:g} GB for each', flush=True)
+    return min(fit, want)
 
 
 def fits(budget_bytes: float, per_unit_bytes: float, want: int, floor: int = 1) -> int:

@@ -35,7 +35,8 @@ def launch(args):
     `auto`, no wrapper). Above one device the strategy is `ddp_find_unused_parameters_true`,
     because 2D and 3D items drive different parameters. `--device cuda:N` selects that GPU at
     one device and is refused beside `--devices > 1`, where the launcher places every rank;
-    `--device cpu` stays CPU even when CUDA is available. `16-mixed` is refused by name.
+    `--device cpu` stays CPU even when CUDA is available. `16-mixed` is refused by name,
+    and so are several GPUs on Windows, where PyTorch ships no NCCL.
     Fabric re-executes the script per rank, so everything before this call runs on every rank --
     keep it video-free (gotcha 10). Non-zero ranks TAG their stdout rather than silencing it.
     """
@@ -58,6 +59,10 @@ def launch(args):
             f'--device {args.device} names ONE gpu and --devices {args.devices} asks for several. '
             'At --devices != 1 the launcher places every rank, so --device would be silently '
             'ignored -- pick one (CUDA_VISIBLE_DEVICES selects WHICH gpus).')
+    if devices != 1 and not cpu and sys.platform == 'win32':
+        raise SystemExit(
+            f'--devices {args.devices}: training on several GPUs needs NCCL, which PyTorch does not '
+            'ship for Windows. Use --devices 1 (--device cuda:N picks the GPU).')
     tf32 = set_tf32(not getattr(args, 'no_tf32', False))
     strategy = args.strategy or ('auto' if devices == 1 else 'ddp_find_unused_parameters_true')
     if cpu:

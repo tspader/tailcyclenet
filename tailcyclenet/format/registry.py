@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..toml_io import write_toml
 from . import FormatError
 from .discovery import Dataset
 
@@ -148,8 +149,7 @@ class Registry:
 
     def save(self, path: Path) -> None:
         """Write the registry to a TOML file."""
-        import toml
-        path.write_text(toml.dumps(self.to_dict()))
+        write_toml(path, self.to_dict())
 
     @classmethod
     def load(cls, path: Path) -> 'Registry':

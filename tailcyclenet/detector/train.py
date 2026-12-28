@@ -15,8 +15,6 @@ from pathlib import Path
 import numpy as np
 import torch
 
-import toml
-
 from tailcyclenet.checkpoints import provenance
 from tailcyclenet.config import DETECTOR_CONFIG
 from tailcyclenet.loader.sampling import worker_init
@@ -28,6 +26,8 @@ from tailcyclenet.detector.loss import detector_loss
 from tailcyclenet.detector.sampling import CohortSampler, box_collate, split_batch
 from tailcyclenet.detector.yolox import YOLOXNano
 from tailcyclenet.format import load_datasets
+from tailcyclenet.memory import loader_workers
+from tailcyclenet.toml_io import write_toml
 
 
 def default_input_wh(dataset, target_px=416 * 416):
@@ -265,10 +265,10 @@ def _record_run(run: Path, config: dict) -> tuple[dict, dict]:
         if isinstance(block, dict):
             for k in [k for k, v in block.items() if v is None]:
                 del block[k]
-    (run / 'config.toml').write_text(toml.dumps(record))
+    write_toml(run / 'config.toml', record)
     prov = provenance()
     if prov:
-        (run / 'provenance.toml').write_text(toml.dumps(prov))
+        write_toml(run / 'provenance.toml', prov)
     return record, prov
 
 
@@ -362,10 +362,11 @@ def _train_data(data_cfg, train_cfg, all_roots, wh, multi, probe_sess, tiling):
     if data_cfg['alpha'] is not None:
         print(f'alpha={data_cfg["alpha"]:g}: group-size draw exponent applied on top of the '
               'view/cohort base (its 0/1 landmarks shift by one -- see alpha_weights)')
+    nw = loader_workers(train_cfg['num_workers'])
     loader = torch.utils.data.DataLoader(
         train, batch_size=train_cfg['batch_size'], sampler=sampler,
-        num_workers=train_cfg['num_workers'], collate_fn=box_collate, drop_last=True,
-        persistent_workers=train_cfg['num_workers'] > 0, worker_init_fn=worker_init)
+        num_workers=nw, collate_fn=box_collate, drop_last=True,
+        persistent_workers=nw > 0, worker_init_fn=worker_init)
     return train, wh, loader, effective_sources, root_mix
 
 
@@ -549,7 +550,7 @@ def _evaluate_and_save(model, opt, train, val, device, data_cfg, train_cfg, mult
                     'selection_score': selected_score,
                     **{f'{k}_{m}': v[m] for k, v in scores.items()
                        for m in ('r50', 'r75', 'iou', 'fp', 'mota')}})
-    (run / 'metrics.json').write_text(json.dumps(history, indent=1))
+    (run / 'metrics.json').write_text(json.dumps(history, indent=1), encoding='utf-8')
     _log_detector_wandb(wb, _wandb_eval_metrics(scores, obj_q), it)
     for name, s in scores.items():
         print(f'   {name:5s} r@.5 {s["r50"]:.4f}  r@.75 {s["r75"]:.4f}  '

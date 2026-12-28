@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..toml_io import write_toml
 from . import FormatError
 
 
@@ -201,8 +202,6 @@ def dump_calibration(path: Path, rig: Rig) -> None:
     An uncalibrated camera writes only what it knows (name, size, offset), so reading it back
     rebuilds the nominal camera rather than resurrecting an invented matrix as a calibration.
     """
-    import toml
-
     doc = {}
     for i, cam in enumerate(rig.cgroup.cameras):
         name = cam.get_name()
@@ -214,4 +213,4 @@ def dump_calibration(path: Path, rig: Rig) -> None:
         block['moving'] = bool(rig.moving[name])
         doc[f'cam_{i}'] = block
     doc['metadata'] = getattr(rig.cgroup, 'metadata', {}) or {}
-    path.write_text(toml.dumps(doc))
+    write_toml(path, doc)

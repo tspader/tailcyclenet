@@ -14,6 +14,7 @@ from pathlib import Path
 import torch
 
 from .format import Registry
+from .toml_io import write_toml
 
 # What a checkpoint or run folder is a checkpoint OF. A run folder's kind lives in its config as
 # `[run] kind`; a checkpoint's lives in the file. Both are written by `save_run_meta` /
@@ -112,14 +113,13 @@ def save_run_meta(run: Path, config: dict, registry: Registry,
     file: a family that forgot the key would otherwise produce a run folder indistinguishable
     from a pose run. `load_run` guards on it.
     """
-    import toml
     assert kind in KINDS, f'kind must be one of {KINDS}, got {kind!r}'
     run.mkdir(parents=True, exist_ok=True)
-    (run / 'config.toml').write_text(toml.dumps(stamped_config(config, kind)))
+    write_toml(run / 'config.toml', stamped_config(config, kind))
     registry.save(run / 'keypoint_registry.toml')
     prov = {**provenance(), **(extra or {})}
     if prov:
-        (run / 'provenance.toml').write_text(toml.dumps(prov))
+        write_toml(run / 'provenance.toml', prov)
 
 
 def stamped_config(config: dict, kind: str) -> dict:

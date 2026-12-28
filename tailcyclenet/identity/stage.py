@@ -22,6 +22,8 @@ from pathlib import Path
 
 import numpy as np
 
+from ..toml_io import write_toml
+
 TT_FILE = 'identity_tt.pkl'
 REPORT_FILE = 'identity.json'
 PIXID_FILE = 'identity_pixid_{gid}.npz'
@@ -105,7 +107,6 @@ def slot_chunk_report(stats):
 
 def _write_provenance(path, report):
     """Merge the identity decision into `[provenance]` (scalars; per group when the session has several)."""
-    import toml
     cfg_path = Path(path) / 'session.toml'
     with open(cfg_path, 'rb') as f:
         doc = tomllib.load(f)
@@ -128,7 +129,7 @@ def _write_provenance(path, report):
             prov[pre + k] = bool(v) if isinstance(v, (bool, np.bool_)) else (
                 int(v) if isinstance(v, (int, np.integer)) else float(v))
     tmp = cfg_path.with_suffix('.toml.tmp')
-    tmp.write_text(toml.dumps(doc))
+    write_toml(tmp, doc)
     tmp.replace(cfg_path)
 
 
@@ -239,6 +240,6 @@ def identity_session(out, args, device):
             np.savez_compressed(out / LABELS_FILE.format(gid=gid), labels=lab, ids=np.array(ids))
             rec['relabel'] = relabel_tables(out, gid, ids, lab)
         report['groups'][gid] = rec
-    (out / REPORT_FILE).write_text(json.dumps(report, indent=1))
+    (out / REPORT_FILE).write_text(json.dumps(report, indent=1), encoding='utf-8')
     _write_provenance(out, report)
     return report

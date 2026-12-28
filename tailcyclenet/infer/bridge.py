@@ -37,9 +37,9 @@ from pathlib import Path
 
 import numpy as np
 import polars as pl
-import toml
 
 from ..format.prediction import load_predictions
+from ..toml_io import write_toml
 
 # The events that mark a hard interaction. Both are written by the duplicate backstop: the loser
 # is `retired_duplicate`, the winner is `shielded`. A `born`/`birth_refused` row is churn, not an
@@ -556,5 +556,5 @@ def _write_bridge_provenance(path: Path, cfg: BridgeConfig, complete: bool | Non
     if complete is not None and doc.get('prediction_session'):
         doc['complete'] = bool(complete)
     tmp = cfg_path.with_suffix('.toml.tmp')
-    tmp.write_text(toml.dumps(doc))
+    write_toml(tmp, doc)
     tmp.replace(cfg_path)

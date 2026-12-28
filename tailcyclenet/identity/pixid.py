@@ -240,7 +240,7 @@ def _train(c, dev, seed, K, N, cut, jump, epochs, cap, Bc, lr, max_steps, bs, pl
         """Train every network on labelled tracklets `lab` ({tracklet: class}); <= cap crops per class per
         epoch, numpy RNG seeded by seed + len(lab)."""
         idx = np.concatenate([idx_of_trk(k) for k in lab])
-        y = np.concatenate([np.full(len(idx_of_trk(k)), c_) for k, c_ in lab.items()])
+        y = np.concatenate([np.full(len(idx_of_trk(k)), c_, np.int64) for k, c_ in lab.items()])
         rng = np.random.default_rng(seed + len(lab))
         for _ in range(n_epochs):
             sel = np.concatenate([rng.permutation(np.flatnonzero(y == c_))[:cap] for c_ in range(N)])

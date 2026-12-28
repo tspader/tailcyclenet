@@ -24,9 +24,11 @@ import numpy as np
 import polars as pl
 import torch
 
+from .. import memory
 from ..checkpoints import provenance
 from ..scorer.checkpoint import load_scorer_run
 from ..scorer.contract import refuse_deleted_data_keys, scorer_contract, scorer_output_granularity
+from ..toml_io import write_toml
 # Importing dataset eagerly pulls tracktail's legacy training dataset. Keep QC's
 # table-only import free of pandas; scoring imports the loader only when it actually runs.
 PoseDataset = None
@@ -605,15 +607,13 @@ def write_outputs(out: Path, table: pl.DataFrame, run: Path, data: str, split: s
     ``scores.pq`` using the deterministic last-window/last-occurrence rule.  Sequence tables keep
     the historical single-file schema.
     """
-    import toml
-
     out.mkdir(parents=True, exist_ok=True)
     frame_mode = _frame_mode(table) if output_granularity is None else output_granularity == 'frame'
     canonical = _canonical_frame_table(table) if frame_mode else table
     if frame_mode:
         table.write_parquet(out / 'window_scores.pq', compression='snappy')
     canonical.write_parquet(out / 'scores.pq', compression='snappy')
-    (out / 'report.txt').write_text(report + '\n')
+    (out / 'report.txt').write_text(report + '\n', encoding='utf-8')
     output_provenance = {
         **provenance(), 'scorer_run': str(run), 'source_root': str(data), 'split': split,
         'n_rows': int(len(canonical)), 'output_granularity': 'frame' if frame_mode else 'sequence',
@@ -665,7 +665,7 @@ def write_outputs(out: Path, table: pl.DataFrame, run: Path, data: str, split: s
         output_provenance['precision'] = str(precision)
     if camera_batch is not None:
         output_provenance['camera_batch'] = bool(camera_batch)
-    (out / 'provenance.toml').write_text(toml.dumps(output_provenance))
+    write_toml(out / 'provenance.toml', output_provenance)
     if coverage is not None:
         coverage_schema = {
             'index': pl.Int64, 'session': pl.String, 'group': pl.String,
@@ -745,14 +745,17 @@ def main(argv=None):
     args = parser.parse_args(argv)
     from ..runtime import set_tf32
     set_tf32(not args.no_tf32)
-    num_workers = default_num_workers() if args.num_workers is None else int(args.num_workers)
-    if str(args.device).startswith('cpu') and args.num_workers is None:
+    if args.num_workers is not None:
+        num_workers = int(args.num_workers)
+    elif str(args.device).startswith('cpu'):
         num_workers = 0
+    else:
+        num_workers = memory.loader_workers(default_num_workers())
     spans = None
     if args.spans_csv:
         import csv as _csv
         spans = {}
-        with open(args.spans_csv) as f:
+        with open(args.spans_csv, encoding='utf-8') as f:
             for r in _csv.DictReader(f):
                 lo = int(r['span_start'])
                 spans[(r['session'], r['group'], str(r['animal']))] = (lo, lo + int(r['span_len']))

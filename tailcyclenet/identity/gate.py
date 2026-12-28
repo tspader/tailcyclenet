@@ -35,7 +35,7 @@ def bar(n, N):
     tt-SAME links (mixture of Binomial(n, p_i) over the frozen random-control draws of the N = 2 / N >= 4 group)."""
     global _D
     if _D is None:
-        _D = json.loads(DRAWS.read_text())['draws']
+        _D = json.loads(DRAWS.read_text(encoding='utf-8'))['draws']
     ps = np.clip(np.asarray(_D['N=2' if N == 2 else 'N>=4']), 1e-4, 1 - 1e-4)
     for k in range(n + 1):
         if np.mean(binom.sf(k - 1, n, ps)) <= 1 - BAR_Q:

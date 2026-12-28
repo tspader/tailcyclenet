@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from ..format import DICT_COLS, Session, TableWriter, dump_calibration, write_table
+from ..toml_io import write_toml
 from .window_records import WindowPredictionWriter
 
 
@@ -114,7 +115,6 @@ class SessionWriter:
             self.out / 'window_predictions.pq', quality_enabled=self.quality_enabled)
             if self.window_predictions else None)
 
-        import toml
         units = source.units
         if (source.mode == '3d' and len(source.cam_names) == 1
                 and not source.rig.calibrated[source.cam_names[0]]
@@ -124,7 +124,7 @@ class SessionWriter:
                'names': list(source.names), 'prediction_session': True, 'complete': False,
                'provenance': dict(provenance)}
         self._session_cfg = cfg
-        self._write_session_header(toml.dumps(cfg))
+        self._write_session_header()
         dump_calibration(self.out / 'calibration.toml', source.rig)
         order = list(groups)
         write_table(self.out / 'groups.pq', {
@@ -342,11 +342,11 @@ class SessionWriter:
             'detail': np.array([json.dumps(e.get('detail', {}), sort_keys=True)
                                 for e in events], dtype=object)})
 
-    def _write_session_header(self, text: str) -> None:
+    def _write_session_header(self) -> None:
         """Atomically rewrite session metadata, leaving a readable completion marker."""
         path = self.out / 'session.toml'
         tmp = path.with_suffix('.toml.tmp')
-        tmp.write_text(text)
+        write_toml(tmp, self._session_cfg)
         tmp.replace(path)
 
     def close(self, complete: bool = False):
@@ -369,5 +369,4 @@ class SessionWriter:
                 'window_start': np.array([], np.int32), 'window_stop': np.array([], np.int32),
             }, dict_cols=('group_id', 'animal_id', 'camera', 'bodypart'))
         self._session_cfg['complete'] = bool(complete)
-        import toml
-        self._write_session_header(toml.dumps(self._session_cfg))
+        self._write_session_header()

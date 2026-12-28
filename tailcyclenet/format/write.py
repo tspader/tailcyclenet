@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..toml_io import write_toml
 from . import FormatError, INST_NONE, INST_STATUS, KPT_STATUS, LABEL_SOURCES, UNLABELED
 from .calibration import Rig, dump_calibration
 from .session import Group, Labels, boxless_labeled
@@ -26,8 +27,6 @@ def write_session(path: Path, *, mode: str, units: str, label_source: str, names
     Rule 11 is refused here rather than written and caught later: a `labeled` instance row must
     carry a finite, non-empty box.
     """
-    import toml
-
     if label_source not in LABEL_SOURCES:
         raise FormatError(f'{path}: label_source must be one of {LABEL_SOURCES}, '
                           f'got {label_source!r}')
@@ -46,7 +45,7 @@ def write_session(path: Path, *, mode: str, units: str, label_source: str, names
     if flip_pairs is not None:
         cfg['flip_pairs'] = [list(p) for p in flip_pairs]
     cfg['provenance'] = dict(provenance or {})
-    (path / 'session.toml').write_text(toml.dumps(cfg))
+    write_toml(path / 'session.toml', cfg)
     dump_calibration(path / 'calibration.toml', rig)
 
     order = list(groups)

@@ -205,4 +205,4 @@ def write_det_trace(path, groups):
     import json
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(groups, indent=1) + '\n')
+    path.write_text(json.dumps(groups, indent=1) + '\n', encoding='utf-8')

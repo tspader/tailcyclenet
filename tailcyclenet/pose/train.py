@@ -7,7 +7,6 @@ module's `main()` unchanged.
 from __future__ import annotations
 
 import argparse
-import ctypes
 import gc
 import json
 import math
@@ -21,6 +20,7 @@ import numpy as np
 import torch
 
 from .. import distributed as dist_utils
+from .. import memory
 from ..checkpoints import save_checkpoint, save_run_meta
 from ..config import BASE_CONFIG, check_image_size, load_config
 from ..loader.config import loader_config_from
@@ -374,7 +374,7 @@ def resumed_best(start_it: int, log_path: Path) -> tuple[float, int, float]:
     """(best_mpjpe, best_iter, saved_mpjpe) carried over from a resumed run's log.jsonl."""
     best_mpjpe, best_iter, saved_mpjpe = float('inf'), start_it, float('inf')
     if start_it and log_path.exists():
-        prev = [json.loads(ln) for ln in log_path.read_text().splitlines() if ln.strip()]
+        prev = [json.loads(ln) for ln in log_path.read_text(encoding='utf-8').splitlines() if ln.strip()]
         marks = [r for r in prev if 'saved_mpjpe' in r]
         if marks:
             saved_mpjpe = float(marks[-1]['saved_mpjpe'])
@@ -446,7 +446,7 @@ class StepLoop:
         """
         if not self.is0:
             return
-        with open(self.log_path, 'a') as f:
+        with open(self.log_path, 'a', encoding='utf-8') as f:
             f.write(json.dumps(rec) + '\n')
 
     def clip_targets(self):
@@ -459,7 +459,7 @@ class StepLoop:
         fabric, world = self.fabric, self.world
         self.model.train()
         self.opt.train()
-        ctypes.CDLL('libc.so.6').malloc_trim(0)
+        memory.trim()
         while self.step < self.local_iters:
             for batch in timed(self.loader, self.waited):
                 if self.step >= self.local_iters:
@@ -734,7 +734,8 @@ def main(argv: list[str] | None = None):
             val_ds.set_rows = train_ds.set_rows
     dist_utils.check_registry(fabric, registry.names)
 
-    nw = args.num_workers if args.num_workers is not None else int(data_cfg.get('num_workers', 8))
+    nw = (args.num_workers if args.num_workers is not None
+          else memory.loader_workers(int(data_cfg.get('num_workers', 8))))
     if world * nw > (os.cpu_count() or 1):
         fabric.print(f'WARNING: {world} rank(s) x {nw} loader worker(s) = {world * nw} decoding '
                      f'processes on {os.cpu_count()} cores. Lower [data].num_workers or '
