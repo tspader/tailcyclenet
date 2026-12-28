@@ -19,6 +19,7 @@ that, or when something goes wrong.
 
 ## Quick answers to common questions
 
+- Can I run on Windows? [Yes](troubleshooting.md#can-i-run-on-windows).
 - Can I run without a GPU? [Yes](troubleshooting.md#can-i-run-without-a-gpu).
 - How do I use several GPUs? [Choosing GPUs](troubleshooting.md#how-do-i-choose-gpus-or-use-several).
 - My machine has no internet. [Work offline](troubleshooting.md#my-machine-has-no-internet).

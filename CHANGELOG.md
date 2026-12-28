@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Windows
+- Training, inference and every other command run natively on Windows, and `pixi.lock` covers `win-64`. Training there uses one GPU (`--devices` above 1 is refused: PyTorch ships no NCCL for Windows) and skips `torch.compile` (Triton has no Windows wheels). See "Can I run on Windows?" in `docs/troubleshooting.md`.
+- The host-RAM budget reads the machine's memory through `psutil` on Windows, a new dependency there only. It used to fall back to 8 GB.
+- Run folders, sessions and reports are written as UTF-8 whatever the locale. TOML was already read back as UTF-8, so on Windows non-ASCII keypoint names and paths did not survive.
+- A path containing `\x` (`D:\data\xenopus`, `C:\Users\xavier`) no longer makes a run folder or a prediction unreadable: the `toml` package wrote it as invalid TOML. Every TOML file goes through `tailcyclenet/toml_io.py`.
+- Loader processes are started only as far as memory allows on Windows, where each sets aside about 3 GB: `train`, `train-detector` and `score` lower their default count and say so. One that ran out of memory while starting left the command waiting forever.
+
+### Dependencies
+- The pixi environment takes every package tailcyclenet imports from PyPI. conda-forge supplies Python, the test and lint tools, the `ffmpeg` CLI and, on Linux, the `gcc`/`gxx` that `torch.compile` needs. `cuda-toolkit` and the `LD_LIBRARY_PATH` override are gone; package versions are unchanged.
+
 ## 0.6.3 (2026-12-18)
 
 ### Behaviour changes (pose training defaults differ from 0.6.2)
