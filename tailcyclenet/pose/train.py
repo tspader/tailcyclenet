@@ -497,7 +497,7 @@ class StepLoop:
         log(self.wb, {'train/encoder_unfrozen_at': it}, it)
         self.record({'iter': it, 'unfroze_encoder': unfroze})
         if self.wrap:
-            self.model = None
+            del self.model
             gc.collect()
             self.model = fabric.setup_module(raw)
             fabric.print(f'  re-wrapped DDP at iteration {it} over '
