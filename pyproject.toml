@@ -26,6 +26,7 @@ dependencies = [
     "polars",
     "av>=12",
     "tqdm",
+    "psutil; sys_platform == 'win32'",
 ]
 
 [project.urls]
@@ -56,13 +57,10 @@ packages = [
 channels = ["conda-forge"]
 platforms = [
     { name = "linux-64-glibc-2-34", platform = "linux-64", glibc = "2.34" },
+    "win-64",
 ]
 
-[tool.pixi.activation.env]
-# The env ships libstdc++.so.6.0.35, the host may ship 6.0.29 with no CXXABI_1.3.15 -- without
-# this the system copy wins the loader search and `import scipy.optimize` dies inside _highspy.
-LD_LIBRARY_PATH = "$PIXI_PROJECT_ROOT/.pixi/envs/default/lib:$LD_LIBRARY_PATH"
-
+[tool.pixi.target.linux-64.activation.env]
 # The env and repo both live on NFS, so a cold import pays ~2x NFS round-trips per module
 # (torch's ~500 modules dominate startup); PYTHONPYCACHEPREFIX redirects the bytecode cache to a
 # local path, which also survives reboots. Unset it to restore upstream behaviour.
@@ -103,6 +101,14 @@ termcolor = "*"
 # from its per-frame model positions (the package ships no timestamps). A conversion-time script
 # dependency, not a library one, so it stays out of [project] dependencies.
 h5py = "*"
+scipy = "<1.17"
+matplotlib = "*"
+av = ">=18.0.0,<19"
+# Deliberately NOT listed: toml, opencv, pillow, wandb, schedulefree. tracktail pins them
+# EXACTLY and pixi.lock pins tracktail, so the versions are already determined in pixi.lock; re-declaring
+# duplicates a pin that conflicts the moment tracktail moves, or asks for `*` and conflicts
+# immediately. If tracktail ever drops one, add it here at tracktail's own version. Video decoding
+# is provided directly by PyAV above.
 
 [tool.pixi.feature.dev.dependencies]
 python-build = "*"
@@ -114,31 +120,24 @@ dev = { features = ["dev"], solve-group = "default" }
 
 [tool.pixi.dependencies]
 python = "3.11.*"
-cuda-toolkit = "12.8.*"
-numpy = "*"
-scipy = "<1.17"
 setuptools = "<81"
 pip = "*"
-pyarrow = "*"
-polars = "*"
-matplotlib = "*"
 pytest = "*"
 # noarch, pure python, needs only pytest + execnet, so it cannot collide with the exact pins
-# below; it parallelises the 29 model builds that dominate the suite.
+# above; it parallelises the 29 model builds that dominate the suite.
 pytest-xdist = "*"
 # `--timeout=N` for a suite whose failure mode is a HANG (a loader futex deadlock when anything
 # decodes video before the workers fork), not an assertion. noarch/pure-python like xdist. Not
 # applied by default: the model-building tests are legitimately slow and a global cap would flake.
 pytest-timeout = "*"
 # noarch and pure python, like xdist and timeout above, so it cannot collide with the exact pins
-# the note below is about.
+# the note above is about.
 ruff = "*"
-av = ">=18.0.0,<19"
-# Deliberately NOT listed: toml, opencv, pillow, wandb, schedulefree. tracktail pins them
-# EXACTLY and pixi.lock pins tracktail, so the versions are already determined in pixi.lock; re-declaring
-# duplicates a pin that conflicts the moment tracktail moves, or asks for `*` and conflicts
-# immediately. If tracktail ever drops one, add it here at tracktail's own version. Video decoding
-# is provided directly by PyAV above.
+ffmpeg = "*"
+
+[tool.pixi.target.linux-64.dependencies]
+gcc = "14.*"
+gxx = "14.*"
 
 [tool.pixi.tasks]
 # `-n 8`: ~20 s without the slow marker; more workers do not help, since each one re-pays the
