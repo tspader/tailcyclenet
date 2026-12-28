@@ -22,7 +22,8 @@ about 500 MB of GPU memory per camera. Finetuning on a new dataset takes about a
 
 ## Install
 
-You need Python 3.11 or newer and, for real work, an NVIDIA GPU.
+You need Linux or Windows, Python 3.11 or newer and, for real work, an NVIDIA GPU.
+[What differs on Windows](docs/troubleshooting.md#can-i-run-on-windows).
 
 ```bash
 # 1. PyTorch built for your CUDA version (the default PyPI wheel is often CPU-only)

@@ -4,6 +4,7 @@ Stuck? Start here. These are the questions and errors people hit most, with
 short answers. If yours is not here, every command explains its own options:
 `tailcyclenet <command> --help`.
 
+- [Can I run on Windows?](#can-i-run-on-windows)
 - [Can I run without a GPU?](#can-i-run-without-a-gpu)
 - [How do I choose GPUs, or use several?](#how-do-i-choose-gpus-or-use-several)
 - [Training stopped. How do I continue?](#training-stopped-how-do-i-continue)
@@ -12,6 +13,31 @@ short answers. If yours is not here, every command explains its own options:
 - [Inference runs out of memory](#inference-runs-out-of-memory)
 - [infer refuses to start](#infer-refuses-to-start)
 - [render cannot find the video](#render-cannot-find-the-video)
+
+## Can I run on Windows?
+
+Yes, natively, with an NVIDIA GPU. Install it the same way as on Linux (see
+[the README](../README.md#install)). A few things differ:
+
+- **Training uses one GPU.** Training on several needs NCCL, which PyTorch does
+  not ship for Windows. If the machine has more than one, pass `--devices 1`.
+- **Training is slower than on Linux.** `torch.compile` needs Triton, which has
+  no Windows wheels, so that speedup is skipped. The run says so when it starts.
+- **Data loading needs more memory.** Windows sets aside about 3 GB for each data
+  loading process, although it uses about 1 GB. When the default number does not
+  fit, `train`, `train-detector` and `score` start fewer and say so. If a run still
+  stops, or hangs, after `not enough memory` or `The paging file is too small`,
+  close other programs, pass a lower `--num-workers` (`[training].num_workers` for
+  the detector), or enlarge the Windows page file.
+- **Some tools need Developer Mode.** `infer --dump-session`, the converters in
+  `scripts/convert/` and `scripts/export/`, and
+  `scripts/dataset_tools/combine_roots.py` link to your videos instead of
+  copying them, and Windows only lets administrators create symbolic links until
+  you turn on Developer Mode in Settings.
+
+In a config file, write Windows paths with forward slashes
+(`path = "D:/data/my-dataset"`) or in single quotes (`path = 'D:\data\my-dataset'`).
+In double quotes, TOML reads a backslash as an escape.
 
 ## Can I run without a GPU?
 
@@ -93,20 +119,21 @@ curl -L -o ~/.cache/tailcyclenet/torch/hub/checkpoints/convnext_tiny-983f1562.pt
 
 **`CXXABI_1.3.15' not found` (often from `import scipy.optimize`).** Your
 system's C++ library is older than the one in your Python environment, and it
-is being loaded first. The pixi environment fixes this for you. With pip or
-conda, put the environment's `lib` folder first:
+is being loaded first. This happens when conda packages and system libraries mix.
+The pixi environment avoids it by taking every package tailcyclenet imports from
+PyPI. In a conda environment, put its `lib` folder first:
 
 ```bash
 export LD_LIBRARY_PATH="$CONDA_PREFIX/lib:$LD_LIBRARY_PATH"
 ```
 
 **Imports are slow on a network file system.** Python reads many small files
-when it imports torch. The pixi environment sets
+when it imports torch. On Linux, the pixi environment sets
 `PYTHONPYCACHEPREFIX=~/.cache/tailcyclenet/pycache` so compiled files stay on
 the local disk. You can set the same variable in any environment.
 
-**Memory grows steadily in data-loader workers.** The pixi environment sets
-`MALLOC_ARENA_MAX=2`, which keeps it flat. Set it yourself outside pixi.
+**Memory grows steadily in data-loader workers.** On Linux, the pixi environment
+sets `MALLOC_ARENA_MAX=2`, which keeps it flat. Set it yourself outside pixi.
 
 ## Inference runs out of memory
 
